@@ -8,7 +8,7 @@ if every leg of the call had been recorded locally. Channels therefore contain
 no crosstalk: a channel is silent unless its own speaker is talking.
 
 The scene is given on the command line, by name for the ones shipped here
-(`conference`, the calm three-party call; `gaming`, the five-player squad that
+(`meeting`, the calm three-party call; `gaming`, the five-player squad that
 shouts over each other) or by the path of a YAML file of your own.
 
 A script may also carry a `background` section, in which case the game the
@@ -259,7 +259,7 @@ def write(mixed, sampling_frequency, output_path):
 def main(argv=None):
     """Synthesize a multi-talker scene into a multi-channel WAV file."""
     parser = argparse.ArgumentParser(prog="synthesize-conversation", description=__doc__)
-    parser.add_argument("scene", help="a shipped scene's name (conference, gaming) or a .yaml path")
+    parser.add_argument("scene", help="a shipped scene's name (meeting, gaming) or a .yaml path")
     parser.add_argument("--output", type=pathlib.Path, help="where to write the WAV; <scene>.wav here by default")
     arguments = parser.parse_args(argv)
 

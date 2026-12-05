@@ -70,7 +70,7 @@ def test_cache_dir_honours_the_override_then_xdg(monkeypatch, tmp_path):
 
 
 def test_a_scene_by_name_is_a_shipped_one():
-    assert synthesize.scene_path("conference") == synthesize.SCENES_DIR / "conference.yaml"
+    assert synthesize.scene_path("meeting") == synthesize.SCENES_DIR / "meeting.yaml"
     assert synthesize.scene_path("gaming").is_file()
 
 
@@ -81,7 +81,7 @@ def test_a_scene_by_path_is_that_file(tmp_path):
 
 
 def test_an_unknown_scene_names_the_shipped_ones(tmp_path):
-    with pytest.raises(FileNotFoundError, match="conference, gaming"):
+    with pytest.raises(FileNotFoundError, match="gaming, meeting"):
         synthesize.scene_path("party")
     with pytest.raises(FileNotFoundError, match="No scene file"):
         synthesize.scene_path(str(tmp_path / "missing.yaml"))
