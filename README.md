@@ -14,10 +14,10 @@ published, commercially too.
 No install needed, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uvx --from git+https://github.com/noamshabtai/conversation-synthesis synthesize-conversation conference
+uvx --from git+https://github.com/noamshabtai/conversation-synthesis synthesize-conversation meeting
 ```
 
-- `conference` and `gaming` are the scenes shipped here
+- `meeting` and `gaming` are the scenes shipped here
   (`src/conversation_synthesis/scenes/`); a path to a `.yaml` of your own works too.
 - The WAV goes to `<scene>.wav` in the current folder, or to `--output <path>`.
 - Kokoro's model (about 350 MB) is downloaded once, into
