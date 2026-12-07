@@ -66,7 +66,7 @@ def gunshot(sampling_frequency, rng, brightness=3600, tail=0.25, thump=0.6):
     body *= envelope(nsamples, 1e-3, 0.035, sampling_frequency)
     room = lowpass(rng.standard_normal(nsamples), 0.5 * brightness, sampling_frequency)
     room *= envelope(nsamples, 0.012, tail / 3, sampling_frequency)
-    return unit(crack + thump * body + TAIL_LEVEL * room)
+    return unit(crack + thump * body + TAIL_LEVEL * room), [0]
 
 
 def burst(sampling_frequency, rng, shots=5, rate=9.0, **shot):
@@ -79,11 +79,11 @@ def burst(sampling_frequency, rng, shots=5, rate=9.0, **shot):
     """
     spacings = np.ones(shots) / rate * (1 + BURST_JITTER * rng.standard_normal(shots))
     onsets = np.round(np.cumsum(np.hstack((0.0, spacings[:-1]))) * sampling_frequency).astype(int)
-    shot_audio = [gunshot(sampling_frequency, rng, **shot) for _ in range(shots)]
+    shot_audio = [gunshot(sampling_frequency, rng, **shot)[0] for _ in range(shots)]
     audio = np.zeros(onsets[-1] + len(shot_audio[-1]))
     for onset, rendered in zip(onsets, shot_audio):
         audio[onset : onset + len(rendered)] += rng.uniform(0.8, 1.0) * rendered
-    return unit(audio)
+    return unit(audio), list(onsets)
 
 
 def explosion(sampling_frequency, rng, decay=0.5, debris=0.25):
@@ -95,7 +95,7 @@ def explosion(sampling_frequency, rng, decay=0.5, debris=0.25):
     sweep *= envelope(nsamples, 3e-3, 0.6 * decay, sampling_frequency)
     rubble = bandpass(rng.standard_normal(nsamples), 700, 3800, sampling_frequency)
     rubble *= rng.random(nsamples) ** 6 * envelope(nsamples, 0.05, 1.5 * decay, sampling_frequency)
-    return unit(blast + 0.7 * sweep + debris * rubble)
+    return unit(blast + 0.7 * sweep + debris * rubble), [0]
 
 
 def ricochet(sampling_frequency, rng, duration=0.22):
@@ -106,7 +106,7 @@ def ricochet(sampling_frequency, rng, duration=0.22):
     whine *= envelope(nsamples, 2e-3, duration / 3, sampling_frequency)
     strike = bandpass(rng.standard_normal(nsamples), 900, 3800, sampling_frequency)
     strike *= envelope(nsamples, 3e-4, 0.01, sampling_frequency)
-    return unit(whine + 0.6 * strike)
+    return unit(whine + 0.6 * strike), [0]
 
 
 def footsteps(sampling_frequency, rng, steps=6, rate=2.2):
@@ -120,7 +120,7 @@ def footsteps(sampling_frequency, rng, steps=6, rate=2.2):
         audio[onset : onset + nsamples] += (
             rng.uniform(0.6, 1.0) * step * envelope(nsamples, 5e-4, 0.02, sampling_frequency)
         )
-    return unit(audio)
+    return unit(audio), list(onsets)
 
 
 def reload(sampling_frequency, rng, clicks=(0.0, 0.09, 0.18)):
@@ -132,7 +132,7 @@ def reload(sampling_frequency, rng, clicks=(0.0, 0.09, 0.18)):
         onset = round(click * sampling_frequency)
         metal = bandpass(rng.standard_normal(click_samples), 800, 3800, sampling_frequency)
         audio[onset : onset + click_samples] += metal * envelope(click_samples, 2e-4, 0.004, sampling_frequency)
-    return unit(audio)
+    return unit(audio), [round(click * sampling_frequency) for click in clicks]
 
 
 SOUNDS = {
@@ -157,7 +157,7 @@ def ambience(nsamples, sampling_frequency, rng, breath=0.15, rumble_period=9.0):
     wind = 1 + breath * np.sin(2 * np.pi * time_N / 7.3) * np.sin(2 * np.pi * time_N / 11.7)
     audio = unit(pink) * wind
     for onset in np.arange(rumble_period, nsamples / sampling_frequency, rumble_period):
-        distant = burst(sampling_frequency, rng, shots=rng.integers(3, 7), rate=7.0, brightness=900, tail=1.1)
+        distant, _ = burst(sampling_frequency, rng, shots=rng.integers(3, 7), rate=7.0, brightness=900, tail=1.1)
         start = round((onset + rng.uniform(-2.0, 2.0)) * sampling_frequency)
         end = min(start + len(distant), nsamples)
         audio[start:end] += 0.5 * distant[: end - start]
@@ -170,6 +170,10 @@ def render(script, onset_of, nsamples):
     Events are anchored to utterance ids the same way back channels are, so a
     burst is placed against the callout that reports it rather than against a
     stopwatch: retiming a line drags its gunfire along with it.
+
+    Also returns every hit that lands inside the bed -- each shot of a burst,
+    each step, each click -- as its sound and time in seconds, for a player to
+    show; the ambience's distant fire is the map, not an event, and has none.
     """
     background = script["background"]
     sampling_frequency = script["sampling_frequency"]
@@ -177,23 +181,34 @@ def render(script, onset_of, nsamples):
     audio = background["ambience"]["level"] * ambience(
         nsamples, sampling_frequency, rng, **{k: v for k, v in background["ambience"].items() if k != "level"}
     )
+    events = []
     for event in background["events"]:
         arguments = {k: v for k, v in event.items() if k not in ("sound", "after", "offset", "at", "level")}
-        sound = event["level"] * SOUNDS[event["sound"]](sampling_frequency, rng, **arguments)
+        sound, hits = SOUNDS[event["sound"]](sampling_frequency, rng, **arguments)
+        sound = event["level"] * sound
         onset = event["at"] if "at" in event else onset_of[event["after"]] + event.get("offset", 0.0)
         start = round(onset * sampling_frequency)
         end = min(start + len(sound), nsamples)
         audio[start:end] += sound[: end - start]
+        events += [
+            {"sound": event["sound"], "time": onset + hit / sampling_frequency}
+            for hit in hits
+            if start + hit < nsamples
+        ]
         print(f"{event['sound']} at {onset:.1f} s")
-    return audio
+    return audio, events
 
 
 def add(mixed, script, onset_of):
-    """Append the bed to the mix as its own channel, at the level the script asks for."""
+    """Append the bed to the mix as its own channel, at the level the script asks for.
+
+    Returns the events of `render` beside the mix.
+    """
     background = script["background"]
-    audio = background["level"] * unit(render(script, onset_of, len(mixed)))
+    audio, events = render(script, onset_of, len(mixed))
+    audio = background["level"] * unit(audio)
     channels = max(mixed.shape[1], background["channel"] + 1)
     padded = np.zeros((len(mixed), channels))
     padded[:, : mixed.shape[1]] = mixed
     padded[:, background["channel"]] = audio * np.abs(mixed).max()
-    return padded
+    return padded, events

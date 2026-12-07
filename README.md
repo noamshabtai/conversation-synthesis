@@ -20,8 +20,9 @@ uvx --from git+https://github.com/noamshabtai/conversation-synthesis synthesize-
 - `meeting` and `gaming` are the scenes shipped here
   (`src/conversation_synthesis/scenes/`); a path to a `.yaml` of your own works too.
 - The WAV goes to `<scene>.wav` in the current folder, or to `--output <path>`.
-- Beside it, `<scene>.json` names each channel's talker, the background channel, and
-  each line's speaker, start and end in seconds.
+- Beside it, `<scene>.json` names each channel's talker, the background channel,
+  each line's speaker, start and end in seconds, and each hit of the game's sounds
+  (every shot of a burst, every step) as its sound and time in seconds.
 - Kokoro's model (about 350 MB) is downloaded once, into
   `~/.cache/conversation-synthesis`, or into `$CONVERSATION_SYNTHESIS_CACHE`.
 

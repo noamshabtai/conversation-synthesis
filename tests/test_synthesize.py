@@ -215,17 +215,20 @@ def test_describe_names_the_channels_and_times_every_line():
             {"speaker": "ravi", "start": 1.25, "end": 1.75},
             {"speaker": "dana", "start": 1.35, "end": pytest.approx(2.35)},
         ],
+        "events": [],
     }
 
 
-def test_describe_names_the_background_channel():
+def test_describe_names_the_background_channel_and_times_its_events():
     scene = SCENE | {"background": {"channel": 2}}
     audio_of = {"hello": np.zeros(4), "reply": np.zeros(4), "mhm": np.zeros(4)}
+    events = [{"sound": "burst", "time": 2.5}, {"sound": "gunshot", "time": 0.5}]
 
-    description = synthesize.describe(scene, audio_of, {"hello": 0.0, "reply": 1.0, "mhm": 2.0})
+    description = synthesize.describe(scene, audio_of, {"hello": 0.0, "reply": 1.0, "mhm": 2.0}, events)
 
     assert description["talkers"] == ["dana", "ravi"]
     assert description["background"] == 2
+    assert description["events"] == [{"sound": "gunshot", "time": 0.5}, {"sound": "burst", "time": 2.5}]
 
 
 # Past full scale, integer conversion would wrap a sample to the opposite sign.
@@ -280,3 +283,4 @@ def test_main_writes_the_description_next_to_the_wav(monkeypatch, tmp_path):
     description = json.loads((tmp_path / "out" / "duo.json").read_text())
     assert description["talkers"] == ["dana", "ravi"]
     assert [utterance["speaker"] for utterance in description["utterances"]] == ["dana", "ravi", "dana"]
+    assert description["events"] == []

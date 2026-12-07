@@ -15,8 +15,8 @@ A script may also carry a `background` section, in which case the game the
 players are talking over is synthesized onto a channel of its own — see
 `game_background`.
 
-Beside the WAV, a JSON file of the same name says who is on which channel and
-when each line is said — see `describe`.
+Beside the WAV, a JSON file of the same name says who is on which channel,
+when each line is said and when each of the game's sounds hits — see `describe`.
 """
 
 import argparse
@@ -241,8 +241,8 @@ def mix(script, audio_of, onset_of):
     return mixed
 
 
-def describe(script, audio_of, onset_of):
-    """Who is on which channel and when each line is said, for a player to show.
+def describe(script, audio_of, onset_of, events=()):
+    """Who is on which channel, when each line is said and when the game's sounds hit, for a player to show.
 
     Written beside the WAV, which carries the audio only.
     """
@@ -260,6 +260,7 @@ def describe(script, audio_of, onset_of):
         "talkers": talkers,
         "background": script.get("background", {}).get("channel"),
         "utterances": sorted(utterances, key=lambda utterance: utterance["start"]),
+        "events": sorted(events, key=lambda event: event["time"]),
     }
 
 
@@ -298,10 +299,11 @@ def main(argv=None):
     audio_of = render_utterances(script, kokoro)
     onset_of = resolve_onsets(script, audio_of)
     mixed = normalize(mix(script, audio_of, onset_of))
+    events = []
     if "background" in script:
-        mixed = game_background.add(mixed, script, onset_of)
+        mixed, events = game_background.add(mixed, script, onset_of)
     write(mixed, script["sampling_frequency"], output_path)
-    output_path.with_suffix(".json").write_text(json.dumps(describe(script, audio_of, onset_of), indent=2))
+    output_path.with_suffix(".json").write_text(json.dumps(describe(script, audio_of, onset_of, events), indent=2))
 
     duration = len(mixed) / script["sampling_frequency"]
     print(f"Successfully created {output_path} ({duration:.1f} s, {mixed.shape[1]} channels)")
