@@ -3,6 +3,7 @@ synthesis -- timing, mixing, levels, the file -- runs for real and can be
 checked by ear-free arithmetic."""
 
 import io
+import json
 import pathlib
 import sys
 import types
@@ -199,6 +200,34 @@ def test_normalize_levels_every_channel_to_the_same_peak():
     assert np.abs(leveled).max(axis=0) == pytest.approx([synthesize.PEAK, synthesize.PEAK])
 
 
+def test_describe_names_the_channels_and_times_every_line():
+    rate = SCENE["sampling_frequency"]
+    audio_of = {"hello": np.zeros(rate), "reply": np.zeros(rate // 2), "mhm": np.zeros(rate)}
+    onset_of = {"hello": 0.0, "reply": 1.25, "mhm": 1.35}
+
+    description = synthesize.describe(SCENE, audio_of, onset_of)
+
+    assert description == {
+        "talkers": ["dana", "ravi"],
+        "background": None,
+        "utterances": [
+            {"speaker": "dana", "start": 0.0, "end": 1.0},
+            {"speaker": "ravi", "start": 1.25, "end": 1.75},
+            {"speaker": "dana", "start": 1.35, "end": pytest.approx(2.35)},
+        ],
+    }
+
+
+def test_describe_names_the_background_channel():
+    scene = SCENE | {"background": {"channel": 2}}
+    audio_of = {"hello": np.zeros(4), "reply": np.zeros(4), "mhm": np.zeros(4)}
+
+    description = synthesize.describe(scene, audio_of, {"hello": 0.0, "reply": 1.0, "mhm": 2.0})
+
+    assert description["talkers"] == ["dana", "ravi"]
+    assert description["background"] == 2
+
+
 # Past full scale, integer conversion would wrap a sample to the opposite sign.
 def test_write_clips_rather_than_wrapping(tmp_path):
     path = tmp_path / "out.wav"
@@ -237,3 +266,17 @@ def test_main_names_the_file_after_the_scene(monkeypatch, tmp_path):
     synthesize.main([str(scene)])
 
     assert (tmp_path / "duo.wav").is_file()
+
+
+def test_main_writes_the_description_next_to_the_wav(monkeypatch, tmp_path):
+    scene = tmp_path / "duo.yaml"
+    scene.write_text(synthesize.yaml.safe_dump(SCENE))
+    monkeypatch.setattr(synthesize, "load_kokoro", lambda speakers: FakeKokoro("model", "voices"))
+    output = tmp_path / "out" / "duo.wav"
+    output.parent.mkdir()
+
+    synthesize.main([str(scene), "--output", str(output)])
+
+    description = json.loads((tmp_path / "out" / "duo.json").read_text())
+    assert description["talkers"] == ["dana", "ravi"]
+    assert [utterance["speaker"] for utterance in description["utterances"]] == ["dana", "ravi", "dana"]
