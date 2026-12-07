@@ -14,9 +14,13 @@ shouts over each other) or by the path of a YAML file of your own.
 A script may also carry a `background` section, in which case the game the
 players are talking over is synthesized onto a channel of its own — see
 `game_background`.
+
+Beside the WAV, a JSON file of the same name says who is on which channel and
+when each line is said — see `describe`.
 """
 
 import argparse
+import json
 import os
 import pathlib
 import shutil
@@ -237,6 +241,28 @@ def mix(script, audio_of, onset_of):
     return mixed
 
 
+def describe(script, audio_of, onset_of):
+    """Who is on which channel and when each line is said, for a player to show.
+
+    Written beside the WAV, which carries the audio only.
+    """
+    sampling_frequency = script["sampling_frequency"]
+    talkers = sorted(script["speakers"], key=lambda name: script["speakers"][name]["channel"])
+    utterances = [
+        {
+            "speaker": utterance["speaker"],
+            "start": onset_of[utterance["id"]],
+            "end": onset_of[utterance["id"]] + len(audio_of[utterance["id"]]) / sampling_frequency,
+        }
+        for utterance in script["utterances"]
+    ]
+    return {
+        "talkers": talkers,
+        "background": script.get("background", {}).get("channel"),
+        "utterances": sorted(utterances, key=lambda utterance: utterance["start"]),
+    }
+
+
 def normalize(mixed):
     """Level the channels, as a conference bridge's gain control would."""
     return PEAK * mixed / np.abs(mixed).max(axis=0)
@@ -275,6 +301,7 @@ def main(argv=None):
     if "background" in script:
         mixed = game_background.add(mixed, script, onset_of)
     write(mixed, script["sampling_frequency"], output_path)
+    output_path.with_suffix(".json").write_text(json.dumps(describe(script, audio_of, onset_of), indent=2))
 
     duration = len(mixed) / script["sampling_frequency"]
     print(f"Successfully created {output_path} ({duration:.1f} s, {mixed.shape[1]} channels)")
