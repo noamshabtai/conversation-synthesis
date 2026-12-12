@@ -1,0 +1,46 @@
+name: Release conversations
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - pyproject.toml
+      - uv.lock
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v3
+
+    - name: Install dependencies
+      run: |
+        uv sync
+
+    - name: Synthesize
+      run: |
+        mkdir -p conversations
+        for scene in meeting gaming; do
+          uv run synthesize-conversation "$scene" --output "conversations/$scene.wav"
+        done
+
+    - name: Publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tag="conversations-${GITHUB_SHA::7}"
+        gh release create "$tag" conversations/* --title "$tag" --notes "meeting and gaming, synthesized from $GITHUB_SHA" --latest
